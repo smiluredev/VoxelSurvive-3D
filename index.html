@@ -1,0 +1,577 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>VoxelSurvive 3D</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        body { margin: 0; overflow: hidden; font-family: 'Segoe UI', sans-serif; touch-action: none; background: #000; }
+        canvas { display: block; }
+        
+        #ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            color: white;
+            text-shadow: 1px 1px 2px rgba(0,0,0,0.8);
+            user-select: none;
+        }
+
+        .status-container {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            background: rgba(0,0,0,0.6);
+            padding: 8px;
+            border-radius: 8px;
+            width: 130px;
+            pointer-events: auto;
+        }
+        .bar-bg { width: 100%; height: 8px; background: #333; margin-bottom: 5px; border-radius: 4px; overflow: hidden; }
+        .bar-fill { height: 100%; transition: width 0.3s; }
+        .hp-fill { background: #ff4444; }
+        .hunger-fill { background: #ffa000; }
+        .thirst-fill { background: #2196f3; }
+        .label { font-size: 9px; text-transform: uppercase; font-weight: bold; margin-bottom: 2px; }
+
+        .game-info {
+            position: absolute;
+            top: 10px;
+            left: 155px;
+            background: rgba(0,0,0,0.6);
+            padding: 8px;
+            border-radius: 8px;
+            font-size: 12px;
+        }
+
+        .inventory {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            display: flex;
+            gap: 4px;
+            pointer-events: auto;
+        }
+        .inv-slot {
+            width: 48px;
+            height: 48px;
+            border: 2px solid #444;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background: rgba(0,0,0,0.7);
+            border-radius: 8px;
+            font-size: 18px;
+        }
+        .inv-slot.active { border-color: #4CAF50; background: rgba(76,175,80,0.3); }
+        .count { font-size: 10px; margin-top: -2px; font-weight: bold; }
+
+        .crosshair {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 8px;
+            height: 8px;
+            background: white;
+            border-radius: 50%;
+            transform: translate(-50%, -50%);
+            opacity: 0.5;
+        }
+
+        #joystick-area {
+            position: absolute;
+            bottom: 40px;
+            left: 40px;
+            width: 100px;
+            height: 100px;
+            background: rgba(255,255,255,0.1);
+            border-radius: 50%;
+            pointer-events: auto;
+        }
+        #joystick-knob {
+            position: absolute;
+            top: 30px;
+            left: 30px;
+            width: 40px;
+            height: 40px;
+            background: rgba(255,255,255,0.4);
+            border-radius: 50%;
+        }
+        #action-buttons {
+            position: absolute;
+            bottom: 40px;
+            right: 40px;
+            display: flex;
+            gap: 15px;
+            pointer-events: auto;
+        }
+        .touch-btn {
+            width: 65px;
+            height: 65px;
+            background: rgba(255,255,255,0.15);
+            border: 2px solid rgba(255,255,255,0.3);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+            color: white;
+        }
+
+        #message-box {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0,0,0,0.95);
+            padding: 20px;
+            border-radius: 12px;
+            text-align: center;
+            display: none;
+            pointer-events: auto;
+            width: 80%;
+            max-width: 350px;
+            border: 2px solid #4CAF50;
+        }
+        button { padding: 10px 25px; background: #4CAF50; color: white; border: none; border-radius: 6px; margin-top: 15px; font-weight: bold; cursor: pointer; }
+    </style>
+</head>
+<body>
+
+<div id="ui-layer">
+    <div class="status-container">
+        <div class="label">Vida</div>
+        <div class="bar-bg"><div id="hp-bar" class="bar-fill hp-fill" style="width: 100%;"></div></div>
+        <div class="label">Fome</div>
+        <div class="bar-bg"><div id="hunger-bar" class="bar-fill hunger-fill" style="width: 100%;"></div></div>
+        <div class="label">Sede</div>
+        <div class="bar-bg"><div id="thirst-bar" class="bar-fill thirst-fill" style="width: 100%;"></div></div>
+    </div>
+
+    <div class="game-info">
+        <div id="day-counter">Dia: 1</div>
+        <div id="time-display">08:00</div>
+    </div>
+
+    <div class="inventory">
+        <div id="slot-0" class="inv-slot active" onclick="setSlot(0)">✋<span class="count">Usar</span></div>
+        <div id="slot-1" class="inv-slot" onclick="setSlot(1)">🪵<span id="wood-count" class="count">0</span></div>
+        <div id="slot-2" class="inv-slot" onclick="setSlot(2)">🪨<span id="stone-count" class="count">0</span></div>
+        <div id="slot-3" class="inv-slot" onclick="setSlot(3)">🍎<span id="food-count" class="count">0</span></div>
+    </div>
+
+    <div class="crosshair"></div>
+
+    <div id="joystick-area">
+        <div id="joystick-knob"></div>
+    </div>
+
+    <div id="action-buttons">
+        <div class="touch-btn" id="btn-interact">⚒️</div>
+        <div class="touch-btn" id="btn-jump">🚀</div>
+    </div>
+
+    <div id="message-box">
+        <h2 id="msg-title">Voxel Survival</h2>
+        <p id="msg-body"></p>
+        <button id="msg-btn" onclick="startGame()">Começar</button>
+    </div>
+</div>
+
+<script>
+    // --- Sistema de Áudio ---
+    const AudioEngine = {
+        ctx: null,
+        bgm: null,
+        init() {
+            this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+        },
+        playJump() {
+            if (!this.ctx) return;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(150, this.ctx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(400, this.ctx.currentTime + 0.1);
+            gain.gain.setValueAtTime(0.1, this.ctx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.1);
+            osc.connect(gain); gain.connect(this.ctx.destination);
+            osc.start(); osc.stop(this.ctx.currentTime + 0.1);
+        },
+        playAction() {
+            if (!this.ctx) return;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'square';
+            osc.frequency.setValueAtTime(200, this.ctx.currentTime);
+            gain.gain.setValueAtTime(0.05, this.ctx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.05);
+            osc.connect(gain); gain.connect(this.ctx.destination);
+            osc.start(); osc.stop(this.ctx.currentTime + 0.05);
+        },
+        playEat() {
+            if (!this.ctx) return;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(300, this.ctx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(150, this.ctx.currentTime + 0.2);
+            gain.gain.setValueAtTime(0.1, this.ctx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.2);
+            osc.connect(gain); gain.connect(this.ctx.destination);
+            osc.start(); osc.stop(this.ctx.currentTime + 0.2);
+        },
+        playDeath() {
+            if (!this.ctx) return;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(200, this.ctx.currentTime);
+            osc.frequency.linearRampToValueAtTime(40, this.ctx.currentTime + 1);
+            gain.gain.setValueAtTime(0.2, this.ctx.currentTime);
+            gain.gain.linearRampToValueAtTime(0.01, this.ctx.currentTime + 1);
+            osc.connect(gain); gain.connect(this.ctx.destination);
+            osc.start(); osc.stop(this.ctx.currentTime + 1);
+        },
+        startBGM() {
+            if (!this.ctx || this.bgm) return;
+            // Melodia Lo-fi simples gerada via código
+            const masterGain = this.ctx.createGain();
+            masterGain.gain.value = 0.05;
+            masterGain.connect(this.ctx.destination);
+
+            const playNote = (freq, time, duration) => {
+                const osc = this.ctx.createOscillator();
+                const g = this.ctx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.value = freq;
+                g.gain.setValueAtTime(0.5, time);
+                g.gain.exponentialRampToValueAtTime(0.01, time + duration);
+                osc.connect(g); g.connect(masterGain);
+                osc.start(time); osc.stop(time + duration);
+            };
+
+            const sequence = [261.63, 329.63, 392.00, 440.00]; // C4, E4, G4, A4
+            let step = 0;
+            const loop = () => {
+                const now = this.ctx.currentTime;
+                playNote(sequence[step % sequence.length], now, 2);
+                step++;
+                this.bgm = setTimeout(loop, 2000);
+            };
+            loop();
+        }
+    };
+
+    // --- Configurações de Jogo ---
+    const RENDER_DIST = 40;
+    const ISLAND_SIZE = 22;
+    const PLAYER_RADIUS = 0.35;
+    
+    let scene, camera, renderer, clock;
+    let voxels = [], collidableVoxels = [];
+    let lights = {};
+    let player = {
+        height: 1.6, speed: 0.085, jumpStrength: 0.13,
+        velocity: new THREE.Vector3(), canJump: true,
+        resources: { wood: 0, stone: 0, food: 3 },
+        selectedSlot: 0, hp: 100, hunger: 100, thirst: 100
+    };
+
+    let gameState = { day: 1, hour: 8, totalSeconds: 0, isGameOver: false, started: false };
+    let inputMove = { x: 0, y: 0 };
+    const materials = {};
+    const colors = { 
+        grass: 0x4d9c2a, dirt: 0x6b4423, wood: 0x4a2e19, 
+        leaf: 0x2d5a27, stone: 0x888888, water: 0x1e90ff, sand: 0xedc9af, berry: 0xff0000 
+    };
+
+    window.onload = () => {
+        init();
+        animate();
+        showMessage("A Ilha Deserta", "Sobreviva 5 dias. Coma frutas e beba água do mar. Som ativado ao começar!");
+    };
+
+    function init() {
+        scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x87ceeb);
+        scene.fog = new THREE.Fog(0x87ceeb, 10, RENDER_DIST);
+
+        camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 200);
+        camera.rotation.order = 'YXZ';
+        camera.position.set(0, player.height, 0);
+
+        renderer = new THREE.WebGLRenderer({ antialias: false });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.2));
+        document.body.appendChild(renderer.domElement);
+
+        clock = new THREE.Clock();
+        scene.add(new THREE.AmbientLight(0xffffff, 0.7));
+        lights.sun = new THREE.DirectionalLight(0xffffff, 0.7);
+        lights.sun.position.set(10, 20, 10);
+        scene.add(lights.sun);
+
+        Object.keys(colors).forEach(k => materials[k] = new THREE.MeshLambertMaterial({ color: colors[k] }));
+        generateWorld();
+        setupMobileControls();
+        updateUI();
+    }
+
+    function generateWorld() {
+        for (let x = -ISLAND_SIZE; x <= ISLAND_SIZE; x++) {
+            for (let z = -ISLAND_SIZE; z <= ISLAND_SIZE; z++) {
+                let dist = Math.sqrt(x*x + z*z);
+                if (dist > ISLAND_SIZE) continue;
+                let h = 0;
+                let type = dist > ISLAND_SIZE - 3 ? 'sand' : 'grass';
+                addVoxel(x, h, z, type, false);
+
+                if (type === 'grass') {
+                    if (Math.random() < 0.05) {
+                        addVoxel(x, 1, z, 'wood', true);
+                        addVoxel(x, 2, z, 'wood', true);
+                        addVoxel(x, 3, z, 'leaf', true);
+                    } else if (Math.random() < 0.03) {
+                        addVoxel(x, 1, z, 'berry', true);
+                    } else if (Math.random() < 0.02) {
+                        addVoxel(x, 1, z, 'stone', true);
+                    }
+                }
+            }
+        }
+        const water = new THREE.Mesh(new THREE.PlaneGeometry(500, 500), materials.water);
+        water.rotation.x = -Math.PI/2;
+        water.position.y = -0.55;
+        scene.add(water);
+    }
+
+    function addVoxel(x, y, z, type, solid) {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), materials[type]);
+        m.position.set(x, y, z);
+        m.userData.type = type;
+        scene.add(m);
+        voxels.push(m);
+        if (solid) collidableVoxels.push(m);
+        return m;
+    }
+
+    function setupMobileControls() {
+        const joy = document.getElementById('joystick-area');
+        const knob = document.getElementById('joystick-knob');
+        let tId = null;
+
+        joy.addEventListener('touchstart', e => tId = e.changedTouches[0].identifier, {passive: true});
+        window.addEventListener('touchmove', e => {
+            for (let t of e.changedTouches) {
+                if (t.identifier === tId) {
+                    const r = joy.getBoundingClientRect();
+                    const dx = t.clientX - (r.left + r.width/2);
+                    const dy = t.clientY - (r.top + r.height/2);
+                    const d = Math.min(35, Math.sqrt(dx*dx + dy*dy));
+                    const a = Math.atan2(dy, dx);
+                    knob.style.transform = `translate(${Math.cos(a)*d}px, ${Math.sin(a)*d}px)`;
+                    inputMove.x = (Math.cos(a)*d)/35;
+                    inputMove.y = (Math.sin(a)*d)/35;
+                } else if (t.clientX > window.innerWidth / 2) {
+                    if (this.lx) {
+                        camera.rotation.y -= (t.clientX - this.lx) * 0.005;
+                        camera.rotation.x -= (t.clientY - this.ly) * 0.005;
+                        camera.rotation.x = Math.max(-1.4, Math.min(1.4, camera.rotation.x));
+                    }
+                    this.lx = t.clientX; this.ly = t.clientY;
+                }
+            }
+        }, {passive: false});
+
+        window.addEventListener('touchend', e => {
+            for (let t of e.changedTouches) {
+                if (t.identifier === tId) {
+                    tId = null;
+                    knob.style.transform = `translate(0,0)`;
+                    inputMove.x = 0; inputMove.y = 0;
+                }
+                this.lx = null;
+            }
+        });
+
+        document.getElementById('btn-jump').addEventListener('touchstart', () => {
+            if (player.canJump && !gameState.isGameOver) { 
+                player.velocity.y = player.jumpStrength; 
+                player.canJump = false; 
+                AudioEngine.playJump();
+            }
+        });
+        document.getElementById('btn-interact').addEventListener('touchstart', doAction);
+    }
+
+    function doAction() {
+        if (gameState.isGameOver || !gameState.started) return;
+
+        if (player.selectedSlot === 3 && player.resources.food > 0) {
+            player.resources.food--;
+            player.hunger = Math.min(100, player.hunger + 25);
+            player.hp = Math.min(100, player.hp + 5);
+            AudioEngine.playEat();
+            updateUI();
+            return;
+        }
+
+        if (player.selectedSlot === 0) {
+            const distCenter = Math.sqrt(camera.position.x**2 + camera.position.z**2);
+            if (distCenter > ISLAND_SIZE - 4) {
+                player.thirst = Math.min(100, player.thirst + 30);
+                AudioEngine.playEat();
+                updateUI();
+                return;
+            }
+        }
+
+        const ray = new THREE.Raycaster();
+        ray.setFromCamera(new THREE.Vector2(0,0), camera);
+        ray.far = 3.5;
+        const hit = ray.intersectObjects(voxels)[0];
+
+        if (hit) {
+            const obj = hit.object;
+            const type = obj.userData.type;
+
+            if (player.selectedSlot === 0) {
+                if (['wood', 'stone', 'leaf', 'berry'].includes(type)) {
+                    if (type === 'wood') player.resources.wood++;
+                    if (type === 'stone') player.resources.stone++;
+                    if (type === 'leaf' || type === 'berry') player.resources.food++;
+                    AudioEngine.playAction();
+                    scene.remove(obj);
+                    voxels = voxels.filter(v => v !== obj);
+                    collidableVoxels = collidableVoxels.filter(v => v !== obj);
+                    updateUI();
+                }
+            } else {
+                const res = player.selectedSlot === 1 ? 'wood' : 'stone';
+                if (player.resources[res] > 0) {
+                    const p = obj.position.clone().add(hit.face.normal);
+                    if (p.distanceTo(camera.position) > 1) {
+                        addVoxel(p.x, p.y, p.z, res, true);
+                        player.resources[res]--;
+                        AudioEngine.playAction();
+                        updateUI();
+                    }
+                }
+            }
+        }
+    }
+
+    function checkCollision(np) {
+        for (let v of collidableVoxels) {
+            const p = v.position;
+            const dx = Math.abs(np.x - p.x);
+            const dz = Math.abs(np.z - p.z);
+            if (dx < 0.5 + PLAYER_RADIUS && dz < 0.5 + PLAYER_RADIUS) {
+                if (np.y - p.y > -1.0 && np.y - p.y < player.height) return true;
+            }
+        }
+        return false;
+    }
+
+    function setSlot(i) {
+        player.selectedSlot = i;
+        document.querySelectorAll('.inv-slot').forEach((s, idx) => s.classList.toggle('active', idx === i));
+    }
+
+    function updateUI() {
+        document.getElementById('wood-count').innerText = player.resources.wood;
+        document.getElementById('stone-count').innerText = player.resources.stone;
+        document.getElementById('food-count').innerText = player.resources.food;
+        document.getElementById('hp-bar').style.width = player.hp + "%";
+        document.getElementById('hunger-bar').style.width = player.hunger + "%";
+        document.getElementById('thirst-bar').style.width = player.thirst + "%";
+    }
+
+    function animate() {
+        requestAnimationFrame(animate);
+        const dt = clock.getDelta();
+        if (gameState.isGameOver || !gameState.started) {
+            if (gameState.isGameOver) renderer.render(scene, camera);
+            return;
+        }
+
+        player.hunger -= dt * 0.3;
+        player.thirst -= dt * 0.5;
+        if (player.hunger <= 0 || player.thirst <= 0) player.hp -= dt * 3;
+        if (player.hp <= 0) die();
+
+        const f = new THREE.Vector3(0,0,-1).applyQuaternion(camera.quaternion);
+        const r = new THREE.Vector3(1,0,0).applyQuaternion(camera.quaternion);
+        f.y = 0; r.y = 0; f.normalize(); r.normalize();
+
+        const vx = (f.x * -inputMove.y + r.x * inputMove.x) * player.speed;
+        const vz = (f.z * -inputMove.y + r.z * inputMove.x) * player.speed;
+
+        let nx = camera.position.clone(); nx.x += vx;
+        if (!checkCollision(nx)) camera.position.x = nx.x;
+        let nz = camera.position.clone(); nz.z += vz;
+        if (!checkCollision(nz)) camera.position.z = nz.z;
+
+        player.velocity.y -= 0.006;
+        camera.position.y += player.velocity.y;
+        if (camera.position.y < player.height) {
+            camera.position.y = player.height;
+            player.velocity.y = 0; player.canJump = true;
+        }
+
+        gameState.totalSeconds += dt;
+        gameState.hour = 8 + (gameState.totalSeconds / 15);
+        if (gameState.hour >= 24) { gameState.hour = 0; gameState.day++; gameState.totalSeconds = 0; }
+        
+        document.getElementById('time-display').innerText = `${Math.floor(gameState.hour).toString().padStart(2,'0')}:00`;
+        document.getElementById('day-counter').innerText = `Dia: ${gameState.day}`;
+        if (gameState.day >= 5) win();
+
+        lights.sun.intensity = Math.max(0.2, Math.sin((gameState.hour-6)/24 * Math.PI*2) + 0.4);
+        updateUI();
+        renderer.render(scene, camera);
+    }
+
+    function die() {
+        gameState.isGameOver = true;
+        AudioEngine.playDeath();
+        showMessage("FIM DA JORNADA", "A ilha foi implacável. Você não resistiu.", "Recomeçar");
+        document.getElementById('msg-btn').onclick = () => location.reload();
+    }
+
+    function win() {
+        gameState.isGameOver = true;
+        showMessage("RESGATADO!", "Você sobreviveu aos 5 dias! O navio chegou para te levar.", "Jogar de novo");
+        document.getElementById('msg-btn').onclick = () => location.reload();
+    }
+
+    function showMessage(t, b, btn = "Começar") {
+        document.getElementById('msg-title').innerText = t;
+        document.getElementById('msg-body').innerText = b;
+        document.getElementById('msg-btn').innerText = btn;
+        document.getElementById('message-box').style.display = 'block';
+    }
+
+    function startGame() {
+        if (!gameState.started) {
+            AudioEngine.init();
+            AudioEngine.startBGM();
+            gameState.started = true;
+        }
+        document.getElementById('message-box').style.display = 'none';
+    }
+
+    window.onresize = () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+    };
+</script>
+</body>
+</html>
